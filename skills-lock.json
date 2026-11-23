@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "skills": {
+    "paper2code": {
+      "source": "PrathamLearnsToCode/paper2code",
+      "commit": "96ba0796f558627d91471b88ffd9901ba0ef4e83",
+      "sourceType": "github",
+      "skillPath": "skills/paper2code/SKILL.md",
+      "computedHash": "24420bfa74994e0a466b52fd0850583ed4638c0058dd201d1db056d065e1c541"
+    }
+  }
+}

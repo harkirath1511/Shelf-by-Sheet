@@ -1,0 +1,11 @@
+{
+  "maxRunTime": 5,
+  "randomSeed": 0,
+  "nThreads": 1,
+  "rotationAllowed": false,
+  "avgNodesRemoved": 8,
+  "blinkRate": 0.05,
+  "leftoverValuationPower": 1.2,
+  "historyLength": 2000,
+  "sheetValuationMode": "area"
+}

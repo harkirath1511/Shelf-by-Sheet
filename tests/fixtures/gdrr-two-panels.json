@@ -1,0 +1,5 @@
+{
+  "Name": "Two fixed-orientation panels",
+  "Objects": [{ "Length": 1000, "Height": 600, "Stock": 1, "Cost": 600000 }],
+  "Items": [{ "Length": 400, "Height": 300, "Demand": 2, "Value": 120000 }]
+}
