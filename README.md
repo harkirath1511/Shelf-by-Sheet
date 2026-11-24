@@ -1,5 +1,24 @@
 # Shelf-by-Sheet
 
+## Run the designer
+
+Install the locked dependencies, then start the Next.js development server.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open [localhost:3000](http://localhost:3000). Drag to orbit the bookshelf, or focus the viewport and use the left and right arrow keys. Toggle **Exploded view** to separate the labeled panels. Select a panel in the model, parts list, or sheet to highlight it throughout the designer. Editing dimensions updates the basic planner immediately. **Start cut replay** follows its ordered cuts and identifies each workpiece.
+
+The 3D scene loads separately from the controls. Browsers without WebGL 2 show the dimensioned drawing. Reduced-motion preferences apply to panel movement and replay. The local veneer texture is adapted from Rob Tuytel’s CC0 plywood material. [Poly Haven](https://polyhaven.com/a/plywood)
+
+Use `npm test` for the engine tests, `npm run typecheck` for TypeScript, and `npm run build` for the production build. Run `npm run start` after building to serve it locally.
+
+## Verify the studio in Chrome
+
+With the app running and Google Chrome installed, run `npm run test:studio` from a second terminal. The browser test checks the 600 → 700 → 600 mm edit, orbit, exploded assembly, selection, every default cut, validation and mobile layout. Set `STUDIO_URL` to test a different local address and `STUDIO_CAPTURES` to save screenshots.
+
 ## Run the GDRR smoke test
 
 From the repository root, fetch the authors’ pinned Rust solver into the ignored local cache. The smoke test uses Git, Rust/Cargo, and Node.js. It was verified with Rust/Cargo 1.91.1 and Node.js 26.10.0. The first build downloads Cargo dependencies.

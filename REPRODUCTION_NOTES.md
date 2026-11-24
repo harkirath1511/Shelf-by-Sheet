@@ -19,3 +19,15 @@ Start with a pure cut-tree replay function and the verified two-panel fixture. I
 For a planner that accepts blade width, use the same binary split function for candidate generation and replay. Along the cut axis, require `near + kerf + far = parent`, and keep the other dimension unchanged. Exact-fit leaves consume no cut. Define the displayed offset from the selected rectangle edge to the near edge of the cut. Inputs are rectangular parts with IDs, labels, dimensions and quantities, one stock size, and kerf. Outputs are sheet count, positioned and labeled parts, offcuts, ordered cuts, and any unplaced demand. Use the zero-kerf smoke fixture and the `800 × 300 mm` exact-fit case as regression checks. At `3 mm` kerf, that sheet cannot supply both `400 × 300 mm` panels.
 
 Feed the shared split function from a greedy planner first. The improved planner can remove a subtree or a group of parts, repack with the same placement routine, and retain the best complete plan by sheet count. A single stock size, fixed orientations, and one search worker are Shelf by Sheet choices. A bounded search with direct candidate enumeration is sufficient for the first port. Release a sheet once ruin removes its last item. [Runtime audit](VERIFICATION.md#solver-audit-for-sections-3-and-4)
+
+## Standalone TypeScript engine
+
+The engine uses the paper’s §3 cut tree and §4.3.1 corner splits. It emits a binary node for each physical cut, including consecutive cuts on the same axis. The greedy policy sorts parts by decreasing width, then height, and scans existing sheets in order before opening a sheet. It cuts the row first when both axes need cuts. These are app choices for the basic planner. [Engine](src/engine.ts)
+
+`generateBookshelfParts(dimensions)` returns one labeled part per physical panel. Its `widthMm` and `heightMm` describe the fixed cutting orientation on the sheet. `planCuts(parts, stock, kerfMm)` returns the cut trees, layouts, offcuts, and ordered steps. `replayCutTree(tree, stock, kerfMm, sheetId)` derives the same outputs for one sheet.
+
+**[ASSUMPTION]** The full blade band must lie inside the cut rectangle. A zero-size remainder becomes kerf alone, and a part that already matches the rectangle uses no cut. Bookshelf height must leave positive clearance after stacking the horizontal panels. [Engine verification](VERIFICATION.md#typescript-engine)
+
+## Furniture visualization
+
+The studio uses engine part IDs and dimensions to construct and select individual 3D boards. Equal shelf spacing, the birch finish, exploded offsets, camera framing, and the small animated gap between replay pieces are presentation choices for Shelf by Sheet. All displayed cut endpoints, offsets, result dimensions and kerf values come from the ordered engine replay of the §3 cut tree. [Studio verification](VERIFICATION.md#interactive-3d-studio)
