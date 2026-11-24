@@ -1,1 +1,6 @@
 /.gdrr-smoke/
+/.next/
+/.hallmark/
+/node_modules/
+/next-env.d.ts
+/*.tsbuildinfo
