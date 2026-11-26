@@ -1,5 +1,5 @@
 {
-  "maxRunTime": 5,
+  "maxRRIterations": 1000,
   "randomSeed": 0,
   "nThreads": 1,
   "rotationAllowed": false,

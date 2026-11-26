@@ -3,7 +3,7 @@
 ## Commands run
 
 ```sh
-cargo run --release --manifest-path .gdrr-smoke/upstream/Cargo.toml --bin gdrr_main -- tests/fixtures/gdrr-two-panels.json tests/fixtures/gdrr-smoke-config.json .gdrr-smoke/solution.json
+cargo run --locked --release --manifest-path .gdrr-smoke/upstream/Cargo.toml --bin gdrr_main -- tests/fixtures/gdrr-two-panels.json tests/fixtures/gdrr-smoke-config.json .gdrr-smoke/solution.json
 node --test tests/gdrr-smoke.test.mjs
 ```
 
@@ -18,7 +18,7 @@ The smoke test checks the stock dimensions, part type, count, fixed dimensions, 
 
 ## Changes needed to run
 
-The fixture, run configuration, and test harness were added locally. The initial one-iteration cap let the solver worker exit before the coordinator sent its bound update, which emitted a closed-channel diagnostic after packing succeeded. Removing that cap from the fixture configuration let the coordinator stop the worker normally at the minimum sheet area. No changes to the upstream Rust source were needed.
+The fixture, run configuration, and test harness were added locally. The initial one-iteration cap let the solver worker exit before the coordinator sent its bound update, which emitted a closed-channel diagnostic after packing succeeded. The first smoke test used a time cap to let the coordinator stop the worker at the minimum sheet area. The release fixture uses a 1,000-iteration cap and replays the exported result. No changes to the upstream Rust source were needed.
 
 ## Solver audit for sections 3 and 4
 
@@ -26,7 +26,7 @@ The smoke test passed again against pinned revision `6531beebef5b04f856fbd2e39c8
 
 ### Input to output
 
-The test passes `gdrr-two-panels.json` and `gdrr-smoke-config.json` to `gdrr_main`. The CLI deserializes `Objects`, `Items`, and config. The parser maps stock and dimensions to `SheetType`, demand and dimensions to `PartType`, and disables rotation with `Rotation::Default`. The optimizer updates each sheet’s `Layout`, a tree of `Node` records. A node with children encodes a split on its `H` or `V` axis. A leaf with a part type is a finished panel. A leaf without one is an offcut. [Test entry](tests/gdrr-smoke.test.mjs#L66) · [CLI entry](https://github.com/JeroenGar/gdrr-2bp/blob/6531beebef5b04f856fbd2e39c8fa31f1d4858bc/src/gdrr_main.rs#L29-L96) · [Instance parser](https://github.com/JeroenGar/gdrr-2bp/blob/6531beebef5b04f856fbd2e39c8fa31f1d4858bc/src/io/parser.rs#L17-L58) · [Sheet tree](https://github.com/JeroenGar/gdrr-2bp/blob/6531beebef5b04f856fbd2e39c8fa31f1d4858bc/src/core/entities/layout.rs#L14-L44) · [Node](https://github.com/JeroenGar/gdrr-2bp/blob/6531beebef5b04f856fbd2e39c8fa31f1d4858bc/src/core/entities/node.rs#L15-L28)
+The test passes `gdrr-two-panels.json` and `gdrr-smoke-config.json` to `gdrr_main`. The CLI deserializes `Objects`, `Items`, and config. The parser maps stock and dimensions to `SheetType`, demand and dimensions to `PartType`, and disables rotation with `Rotation::Default`. The optimizer updates each sheet’s `Layout`, a tree of `Node` records. A node with children encodes a split on its `H` or `V` axis. A leaf with a part type is a finished panel. A leaf without one is an offcut. [Test entry](tests/gdrr-smoke.test.mjs#L8) · [CLI entry](https://github.com/JeroenGar/gdrr-2bp/blob/6531beebef5b04f856fbd2e39c8fa31f1d4858bc/src/gdrr_main.rs#L29-L96) · [Instance parser](https://github.com/JeroenGar/gdrr-2bp/blob/6531beebef5b04f856fbd2e39c8fa31f1d4858bc/src/io/parser.rs#L17-L58) · [Sheet tree](https://github.com/JeroenGar/gdrr-2bp/blob/6531beebef5b04f856fbd2e39c8fa31f1d4858bc/src/core/entities/layout.rs#L14-L44) · [Node](https://github.com/JeroenGar/gdrr-2bp/blob/6531beebef5b04f856fbd2e39c8fa31f1d4858bc/src/core/entities/node.rs#L15-L28)
 
 The CLI exports a `CuttingPatterns[].Root` tree per sheet. Each JSON node records dimensions, child nodes, and a structure, item, or leftover tag. The export gives sibling order, which the serializer sorts by utilization. The ordered saw operations and absolute coordinates are derived during replay. They are absent from the JSON schema. [Export schema](https://github.com/JeroenGar/gdrr-2bp/blob/6531beebef5b04f856fbd2e39c8fa31f1d4858bc/src/io/json_format.rs#L50-L85) · [Tree serializer](https://github.com/JeroenGar/gdrr-2bp/blob/6531beebef5b04f856fbd2e39c8fa31f1d4858bc/src/io/parser.rs#L89-L137)
 
@@ -84,3 +84,28 @@ The production build passed `npm run test:studio` in Chrome 158.0.8127.37. With 
 | WebGL unavailable | The dimensioned drawing, input fields, parts and sheet plans stayed usable. A 700 mm width produced two sheets. |
 
 `npm test` passed all seven engine tests. `npm run test:rust` passed the one-sheet, two-panel smoke test. `npm run typecheck` and `npm run build` passed.
+
+## Basic and Improved planner comparison
+
+`npm test` passed ten tests. The shared bookshelf demo verifies that Basic uses two sheets and Improved uses one, that reruns produce the same trees, and that the original Basic plan stays intact. Independent replay checks part identity, size, orientation, stock bounds and kerf. A 24-case grid across different bookshelf widths, shelf counts and kerfs checks that Improved never increases the sheet count. The empty plan, single-sheet plan and 700 mm example verify that the search returns Basic when it finds no improvement. [Engine tests](tests/engine.test.ts)
+
+`npm run test:studio` passed against the production build in Chrome 158.0.8127.37. Load demo restored inputs, both measured runtimes and sheet counts appeared, and keyboard switching changed the layout and restarted the active replay. Selection followed the Top panel across both plans. All eight Improved cut instructions and resulting dimensions matched the engine, and the final replay table contained all six panels. Default inputs showed Same sheet count. The existing studio, mobile and WebGL fallback checks also passed.
+
+`npm run test:rust`, `npm run typecheck` and `npm run build` passed. The earlier development benchmark measured 0.024 ms for Basic and 0.078 ms for Improved including Basic. The retained release run is below.
+
+## Release verification
+
+The 26 November 2026 run used an isolated source copy with its own installation and a freshly fetched Rust solver. The first clean install exposed an upstream-generated Cargo lock that was present only in the old cache. The release run installed the retained lock and built the unchanged solver with `--locked`. Tool versions and installation commands are in the checklist. The npm lock installs Next.js 16.4.6, React 19.3.1, Three.js 0.187.0, TypeScript 5.9.3 and Playwright Core 1.65.1. [Clean setup checklist](CLEAN_SETUP_CHECKLIST.md)
+
+| Claim | Command | Observed outcome |
+| --- | --- | --- |
+| Locked npm install | `npm ci` | Passed with 36 installed packages. npm reported zero vulnerabilities. |
+| Rust setup and smoke | `npm run setup:rust`, `npm run test:rust` | Pinned source and lock verified. One sheet, two fixed 400 × 300 parts, two cuts and 40% usage. [Harness](tests/gdrr-smoke.test.mjs) |
+| Rust upstream unit checks | `cargo test --locked --manifest-path .gdrr-smoke/upstream/Cargo.toml --lib` | All seven tests passed against the same pinned checkout. |
+| Planner geometry and fallback | `npm test` | All 10 tests passed. Replay checks source-rectangle identity, orientation, dimensions, inventory, stock bounds and lost kerf area. An emitted sheet must contain a panel. The fallback cases return the Basic object. [Engine tests](tests/engine.test.ts) · [Replay assertions](tests/support/replay.ts) |
+| TypeScript, build and launch | `npm run typecheck`, `npm run build` | Passed. Both Next.js servers served the designer. |
+| Live studio and replay | `npm run test:studio` | Passed in Chrome 158. The 600 → 700 → 600 mm resize used 1 → 2 → 1 sheets. Switching plans reset active replay and kept the panel highlight. Both default and Improved sequences replayed through all requested panels. An edit to 430 mm during Improved replay closed it and regenerated a two-sheet layout with Same sheet count. Mobile and WebGL fallback checks passed. [Browser tests](tests/studio.browser.mjs) |
+| Table 1, Class 2, 20 items | `npm run reproduce:minimal` | 10 published and 10 observed bins across ten instances, with zero bin tolerance. All 200 items and 301 cuts replayed at zero kerf. **PARTIAL MATCH** for the protocol. [Config](reproduction/class02-020.config.json) · [Run log](reproduction/class02-020.observed.json) |
+| App benchmark | `npm run --silent benchmark` | Matched identical stock, inventory, orientation and kerf. Basic used 2 sheets and 9 cuts at 0.023 ms median. Improved used 1 sheet and 8 cuts at 0.077 ms median including Basic. Both final plans passed independent replay. [Run log](reproduction/app-benchmark.observed.json) |
+
+For the browser run, the production server command was `node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 4130`. The test used `STUDIO_URL=http://127.0.0.1:4130`. The development launch used the equivalent `next dev` command on port 4131 and returned the designer with HTTP 200. Chrome checks were run on Windows x64.

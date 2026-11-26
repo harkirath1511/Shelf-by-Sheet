@@ -1,6 +1,12 @@
 /.gdrr-smoke/
 /.next/
 /.hallmark/
+/.release-check/
+/.paper2code_work/
 /node_modules/
 /next-env.d.ts
 /*.tsbuildinfo
+/.env*
+!/.env.example
+/test-results/
+/playwright-report/

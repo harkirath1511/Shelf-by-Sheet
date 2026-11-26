@@ -2,13 +2,19 @@
   "name": "shelf-by-sheet",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
+    "benchmark": "node tests/compare-planners.mjs",
     "test": "node --test tests/engine.test.ts",
     "test:studio": "node tests/studio.browser.mjs",
+    "setup:rust": "node scripts/setup-gdrr.mjs",
+    "reproduce:minimal": "node scripts/reproduce-minimal.mjs",
     "test:rust": "node --test tests/gdrr-smoke.test.mjs"
   },
   "dependencies": {

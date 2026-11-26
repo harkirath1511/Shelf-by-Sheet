@@ -1,0 +1,45 @@
+{
+  "command": "npm run --silent benchmark",
+  "environment": {
+    "node": "v26.10.0",
+    "platform": "win32",
+    "arch": "x64",
+    "osRelease": "10.0.26300",
+    "cpu": "12th Gen Intel(R) Core(TM) i5-12450H"
+  },
+  "fixture": {
+    "dimensions": {
+      "heightMm": 480,
+      "widthMm": 400,
+      "depthMm": 300,
+      "thicknessMm": 18,
+      "interiorShelves": 2
+    },
+    "stock": {
+      "widthMm": 1220,
+      "heightMm": 610
+    },
+    "kerfMm": 3
+  },
+  "orientation": "fixed",
+  "improvedSearch": {
+    "seed": 1831565813,
+    "attempts": 48
+  },
+  "warmups": 50,
+  "samples": 500,
+  "improvedTimeIncludesBasic": true,
+  "results": {
+    "basic": {
+      "sheets": 2,
+      "cuts": 9,
+      "medianMs": 0.023
+    },
+    "improved": {
+      "sheets": 1,
+      "cuts": 8,
+      "medianMs": 0.077
+    }
+  },
+  "cutTreesVerified": true
+}

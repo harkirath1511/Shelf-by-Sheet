@@ -1,0 +1,187 @@
+{
+  "command": "npm run reproduce:minimal",
+  "paper": "arXiv:2508.19306v1 §5.2 Table 1, class 2 with 20 items",
+  "fixture": "reproduction/class02-020.instances.json",
+  "datasetRevision": "e2e151cf241ab97d860f657cbfe515232e7096d7",
+  "fixtureCanonicalSha256": "003d436d684bc6b2582337c509128a4cad36c06f60b88163712e6177dbc231d2",
+  "rustRevision": "6531beebef5b04f856fbd2e39c8fa31f1d4858bc",
+  "cargoLockSha256": "39094083bd39e41c1a0aa89c8e597e39f5533a8e46db50319764fc39983b1993",
+  "environment": {
+    "node": "v26.10.0",
+    "rustc": "rustc 1.91.1 (ed61e7d7e 2025-11-07)",
+    "cargo": "cargo 1.91.1 (ea2d97820 2025-10-10)",
+    "platform": "win32",
+    "arch": "x64",
+    "osRelease": "10.0.26300",
+    "cpu": "12th Gen Intel(R) Core(TM) i5-12450H"
+  },
+  "config": {
+    "maxRRIterations": 1000,
+    "randomSeed": 0,
+    "nThreads": 1,
+    "rotationAllowed": false,
+    "avgNodesRemoved": 8,
+    "blinkRate": 0.05,
+    "leftoverValuationPower": 1.2,
+    "historyLength": 2000,
+    "sheetValuationMode": "area"
+  },
+  "kerf": 0,
+  "expectedSheets": 10,
+  "actualSheets": 10,
+  "toleranceSheets": 0,
+  "metricMatches": true,
+  "status": "PARTIAL MATCH",
+  "runs": [
+    {
+      "name": "CLASS02_020_01",
+      "sourceFile": "51.json",
+      "statistics": {
+        "UsagePct": 72,
+        "PartAreaIncludedPct": 100,
+        "NObjectsUsed": 1,
+        "MaterialCost": 900,
+        "RunTimeMs": 1,
+        "ConfigPath": "reproduction/class02-020.config.json"
+      },
+      "replayedPanels": 20,
+      "replayedCuts": 31,
+      "cliMs": 576
+    },
+    {
+      "name": "CLASS02_020_02",
+      "sourceFile": "52.json",
+      "statistics": {
+        "UsagePct": 48.11111,
+        "PartAreaIncludedPct": 100,
+        "NObjectsUsed": 1,
+        "MaterialCost": 900,
+        "RunTimeMs": 7,
+        "ConfigPath": "reproduction/class02-020.config.json"
+      },
+      "replayedPanels": 20,
+      "replayedCuts": 28,
+      "cliMs": 458
+    },
+    {
+      "name": "CLASS02_020_03",
+      "sourceFile": "53.json",
+      "statistics": {
+        "UsagePct": 72.22222,
+        "PartAreaIncludedPct": 100,
+        "NObjectsUsed": 1,
+        "MaterialCost": 900,
+        "RunTimeMs": 6,
+        "ConfigPath": "reproduction/class02-020.config.json"
+      },
+      "replayedPanels": 20,
+      "replayedCuts": 27,
+      "cliMs": 374
+    },
+    {
+      "name": "CLASS02_020_04",
+      "sourceFile": "54.json",
+      "statistics": {
+        "UsagePct": 52.22222,
+        "PartAreaIncludedPct": 100,
+        "NObjectsUsed": 1,
+        "MaterialCost": 900,
+        "RunTimeMs": 4,
+        "ConfigPath": "reproduction/class02-020.config.json"
+      },
+      "replayedPanels": 20,
+      "replayedCuts": 30,
+      "cliMs": 395
+    },
+    {
+      "name": "CLASS02_020_05",
+      "sourceFile": "55.json",
+      "statistics": {
+        "UsagePct": 59.333332,
+        "PartAreaIncludedPct": 100,
+        "NObjectsUsed": 1,
+        "MaterialCost": 900,
+        "RunTimeMs": 7,
+        "ConfigPath": "reproduction/class02-020.config.json"
+      },
+      "replayedPanels": 20,
+      "replayedCuts": 32,
+      "cliMs": 367
+    },
+    {
+      "name": "CLASS02_020_06",
+      "sourceFile": "56.json",
+      "statistics": {
+        "UsagePct": 81.77778,
+        "PartAreaIncludedPct": 100,
+        "NObjectsUsed": 1,
+        "MaterialCost": 900,
+        "RunTimeMs": 6,
+        "ConfigPath": "reproduction/class02-020.config.json"
+      },
+      "replayedPanels": 20,
+      "replayedCuts": 32,
+      "cliMs": 454
+    },
+    {
+      "name": "CLASS02_020_07",
+      "sourceFile": "57.json",
+      "statistics": {
+        "UsagePct": 58.88889,
+        "PartAreaIncludedPct": 100,
+        "NObjectsUsed": 1,
+        "MaterialCost": 900,
+        "RunTimeMs": 5,
+        "ConfigPath": "reproduction/class02-020.config.json"
+      },
+      "replayedPanels": 20,
+      "replayedCuts": 36,
+      "cliMs": 379
+    },
+    {
+      "name": "CLASS02_020_08",
+      "sourceFile": "58.json",
+      "statistics": {
+        "UsagePct": 56.333332,
+        "PartAreaIncludedPct": 100,
+        "NObjectsUsed": 1,
+        "MaterialCost": 900,
+        "RunTimeMs": 4,
+        "ConfigPath": "reproduction/class02-020.config.json"
+      },
+      "replayedPanels": 20,
+      "replayedCuts": 27,
+      "cliMs": 413
+    },
+    {
+      "name": "CLASS02_020_09",
+      "sourceFile": "59.json",
+      "statistics": {
+        "UsagePct": 68.333336,
+        "PartAreaIncludedPct": 100,
+        "NObjectsUsed": 1,
+        "MaterialCost": 900,
+        "RunTimeMs": 5,
+        "ConfigPath": "reproduction/class02-020.config.json"
+      },
+      "replayedPanels": 20,
+      "replayedCuts": 29,
+      "cliMs": 427
+    },
+    {
+      "name": "CLASS02_020_10",
+      "sourceFile": "60.json",
+      "statistics": {
+        "UsagePct": 73.77778,
+        "PartAreaIncludedPct": 100,
+        "NObjectsUsed": 1,
+        "MaterialCost": 900,
+        "RunTimeMs": 6,
+        "ConfigPath": "reproduction/class02-020.config.json"
+      },
+      "replayedPanels": 20,
+      "replayedCuts": 29,
+      "cliMs": 404
+    }
+  ]
+}
