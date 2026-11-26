@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { generateBookshelfParts, planCuts } from '../engine';
+import { generateBookshelfParts, improveCutPlan, planCuts } from '../engine';
 import type { BookshelfDimensions, CutPlan, Part } from '../engine';
+import { plannerDemo } from '../planner-demo';
 import { CutDrawing, mm, SheetDrawing, sizeText, type PartSelection } from './diagrams';
 import { AssemblyView } from './assembly-view';
 import { BrandMark, Icon } from './icons';
@@ -14,6 +15,8 @@ const initialFields = {
 type FieldKey = keyof typeof initialFields;
 type Fields = Record<FieldKey, string>;
 type Errors = Partial<Record<FieldKey, string>>;
+type Planner = 'basic' | 'improved';
+type Comparison = { basic: CutPlan; basicMs: number; improved: CutPlan; improvedMs: number };
 
 const bookshelfFields = [
   ['height', 'Height'], ['width', 'Width'], ['depth', 'Depth'],
@@ -46,9 +49,7 @@ function calculate(fields: Fields) {
   const stock = { widthMm: read('stockWidth'), heightMm: read('stockLength') };
   const kerf = read('kerf');
   let parts: Part[] | null = null;
-  let plan: CutPlan | null = null;
   let bookshelfError = '';
-  let planError = '';
 
   if (!bookshelfFields.some(([key]) => errors[key])) {
     try {
@@ -61,14 +62,8 @@ function calculate(fields: Fields) {
     }
   }
 
-  if (parts && !stockFields.some(([key]) => errors[key])) {
-    try {
-      plan = planCuts(parts, stock, kerf);
-    } catch (error) {
-      planError = error instanceof Error ? error.message : 'Check the stock and kerf settings.';
-    }
-  }
-  return { dimensions, errors, parts, plan, bookshelfError, planError };
+  const job = parts && !stockFields.some(([key]) => errors[key]) ? { parts, stock, kerf } : null;
+  return { dimensions, errors, parts, job, bookshelfError };
 }
 
 function NumberField({ field, label, value, error, onChange }: {
@@ -155,12 +150,53 @@ function Replay({ plan, step, onStep, ...selection }: { plan: CutPlan; step: num
 export function Designer() {
   const [fields, setFields] = useState<Fields>(initialFields);
   const [step, setStep] = useState<number | null>(null);
-  const { dimensions, errors, parts, plan, bookshelfError, planError } = useMemo(() => calculate(fields), [fields]);
+  const [planner, setPlanner] = useState<Planner>('basic');
+  const { dimensions, errors, parts, job, bookshelfError } = useMemo(() => calculate(fields), [fields]);
+  const [result, setResult] = useState<{
+    job: NonNullable<typeof job>;
+    comparison?: Comparison;
+    error?: string;
+  } | null>(null);
+  const currentResult = result?.job === job ? result : null;
+  const comparison = currentResult?.comparison;
+  const plan = comparison?.[planner];
+  const pending = job !== null && !currentResult;
+  const saved = comparison ? comparison.basic.sheetCount - comparison.improved.sheetCount : 0;
+
+  useEffect(() => {
+    if (!job) return;
+    // Yield a turn so fast input edits can cancel a superseded comparison.
+    const timer = window.setTimeout(() => {
+      try {
+        const start = performance.now();
+        const basic = planCuts(job.parts, job.stock, job.kerf);
+        const basicMs = performance.now() - start;
+        const improved = improveCutPlan(basic);
+        setResult({ job, comparison: { basic, basicMs, improved, improvedMs: performance.now() - start } });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Check the stock and kerf settings.';
+        setResult({ job, error: message });
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [job]);
+
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = parts?.some(part => part.id === selectedId) ? selectedId : null;
   const selection = { selected, onSelect: setSelectedId };
   function edit(key: FieldKey, value: string) {
     setFields((current) => ({ ...current, [key]: value }));
+    setStep(null);
+  }
+
+  function loadDemo() {
+    const { dimensions, stock, kerfMm } = plannerDemo;
+    setFields({
+      height: String(dimensions.heightMm), width: String(dimensions.widthMm), depth: String(dimensions.depthMm),
+      thickness: String(dimensions.thicknessMm), shelves: String(dimensions.interiorShelves),
+      stockWidth: String(stock.widthMm), stockLength: String(stock.heightMm), kerf: String(kerfMm),
+    });
+    setPlanner('basic');
     setStep(null);
   }
 
@@ -205,12 +241,15 @@ export function Designer() {
       <section className="plywood" id="plywood-plan" aria-labelledby="plywood-heading">
         <div className="plywood-heading">
           <div><h2 id="plywood-heading">Plywood plan</h2>
-            <p className="plan-summary" role="status">{plan ? `${plan.sheetCount} ${plan.sheetCount === 1 ? 'sheet' : 'sheets'} needed, ${plan.cuts.length} ${plan.cuts.length === 1 ? 'cut' : 'cuts'}` : 'No valid plan for these values'}</p>
+            <p className="plan-summary" role="status">{plan ? `${plan.sheetCount} ${plan.sheetCount === 1 ? 'sheet' : 'sheets'} needed, ${plan.cuts.length} ${plan.cuts.length === 1 ? 'cut' : 'cuts'}` : pending ? 'Calculating plans…' : 'No valid plan for these values'}</p>
           </div>
+          <div className="plan-actions">
+          <button type="button" className="button button-quiet" onClick={loadDemo}>Load demo</button>
           {plan && <button type="button" className={step === null ? 'button' : 'button button-quiet'} aria-expanded={step !== null}
             aria-controls={step !== null ? 'cut-replay' : undefined} onClick={() => setStep(step === null ? 0 : null)}>
             <Icon name={step === null ? 'play' : 'stop'} />{step === null ? 'Start cut replay' : 'Exit replay'}
           </button>}
+          </div>
         </div>
         <section className="stock-settings panel" aria-labelledby="stock-heading">
           <div><h3 id="stock-heading">Stock settings</h3><p className="muted">Fixed panel orientation</p></div>
@@ -221,6 +260,27 @@ export function Designer() {
         </section>
 
         {plan ? <>
+          <fieldset className="planner-comparison">
+            <legend>Compare planners</legend>
+            <div className="planner-options">
+              {comparison && (['basic', 'improved'] as const).map(mode => {
+                const sheets = comparison[mode].sheetCount;
+                const elapsed = comparison[mode === 'basic' ? 'basicMs' : 'improvedMs'];
+                return <label className="planner-option" key={mode}>
+                  <input type="radio" name="planner" value={mode} checked={planner === mode} onChange={() => {
+                    setPlanner(mode);
+                    setStep(current => current === null ? null : 0);
+                  }} />
+                  <span>{mode === 'basic' ? 'Basic' : 'Improved'}</span>
+                  <small>{sheets} {sheets === 1 ? 'sheet' : 'sheets'} · {elapsed < 0.01 ? '<0.01' : elapsed.toFixed(2)} ms</small>
+                </label>;
+              })}
+            </div>
+            <p className="comparison-result">
+              <strong>{saved === 0 ? 'Same sheet count' : `${saved} ${saved === 1 ? 'sheet saved' : 'sheets saved'}`}</strong>
+              <span>Improved time includes Basic.</span>
+            </p>
+          </fieldset>
           {step !== null && <Replay {...selection} plan={plan} step={step} onStep={setStep} />}
           <div className="sheet-legend"><span><i className="legend-panel" /> Panel</span><span><i className="legend-offcut" /> Offcut</span></div>
           <div className="sheet-grid">
@@ -233,9 +293,9 @@ export function Designer() {
               </details>
             </figure>)}
           </div>
-        </> : <div className="plan-empty panel" role="status">
+        </> : pending ? null : <div className="plan-empty panel" role="status">
           <h3>Sheet layout unavailable</h3>
-          <p>{planError || 'Correct the highlighted fields to calculate the sheet layout.'}</p>
+          <p>{currentResult?.error || 'Correct the highlighted fields to calculate the sheet layout.'}</p>
         </div>}
       </section>
       </div>

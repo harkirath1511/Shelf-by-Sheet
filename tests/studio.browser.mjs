@@ -2,7 +2,8 @@ import { strict as assert } from 'node:assert';
 import { chromium } from 'playwright-core';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { generateBookshelfParts, planCuts } from '../src/engine.ts';
+import { generateBookshelfParts, improveCutPlan, planCuts } from '../src/engine.ts';
+import { plannerDemo } from '../src/planner-demo.ts';
 
 const base = process.env.STUDIO_URL || 'http://127.0.0.1:3000';
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader'] });
@@ -47,6 +48,7 @@ try {
   const width = page.getByRole('spinbutton', { name: 'Width', exact: true });
   assert.equal(await width.inputValue(), '600');
   const original = await verifyPlan(page, 600, 1);
+  await page.getByText('Same sheet count', { exact: true }).waitFor();
   const explode = page.getByRole('button', { name: 'Exploded view' });
   await page.waitForFunction(() => Boolean(document.querySelector('.model-tag')?.getAttribute('transform')));
   const anchor = id => page.locator(`[data-anchor="${id}"]`);
@@ -175,6 +177,61 @@ try {
   assert.equal(await replay.count(), 0);
   await verifyTable(page.getByRole('table', { name: 'Bookshelf parts' }), original);
   console.log(`Chrome ${chrome} desktop: six parts, 1→2→1 sheets; all ${plan.cuts.length} cuts matched engine, results verified, Previous and input reset work, inline bookshelf and stock fit errors shown.`);
+
+  await page.getByRole('button', { name: 'Load demo', exact: true }).click();
+  const demoParts = generateBookshelfParts(plannerDemo.dimensions);
+  const demoBasic = planCuts(demoParts, plannerDemo.stock, plannerDemo.kerfMm);
+  const demoImproved = improveCutPlan(demoBasic);
+  const comparison = page.getByRole('group', { name: 'Compare planners' });
+  const basicOption = comparison.getByRole('radio', { name: /^Basic 2 sheets · (?:<)?\d+\.\d{2} ms$/ });
+  const improvedOption = comparison.getByRole('radio', { name: /^Improved 1 sheet · (?:<)?\d+\.\d{2} ms$/ });
+  await comparison.getByText('1 sheet saved', { exact: true }).waitFor();
+  assert.ok(await basicOption.isChecked());
+  assert.equal(await width.inputValue(), '400');
+  assert.equal(await stockWidth.inputValue(), '1220');
+  assert.equal(await page.getByRole('spinbutton', { name: 'Stock length', exact: true }).inputValue(), '610');
+  assert.equal(await page.locator('.sheet-card').count(), 2);
+  await page.locator('.parts-list [data-part-id="top"] button').click();
+  await page.getByRole('button', { name: 'Start cut replay' }).click();
+  await next.click();
+  await replay.getByText(`Cut 2 of ${demoBasic.cuts.length}`, { exact: true }).waitFor();
+  await basicOption.press('ArrowRight');
+  assert.ok(await improvedOption.isChecked());
+  await replay.getByText(`Cut 1 of ${demoImproved.cuts.length}`, { exact: true }).waitFor();
+  assert.ok(await previous.isDisabled());
+  assert.equal(await page.locator('.sheet-card').count(), 1);
+  assert.equal(await page.locator('.sheet-part[data-part-id="top"]').getAttribute('aria-pressed'), 'true');
+  assert.equal(await anchor('top').locator('rect').getAttribute('class'), 'active');
+  for (const [i, cut] of demoImproved.cuts.entries()) {
+    await replay.getByText(`Cut ${i + 1} of ${demoImproved.cuts.length}`, { exact: true }).waitFor();
+    const direction = cut.direction === 'horizontal' ? 'Horizontal' : 'Vertical';
+    const edge = cut.direction === 'horizontal' ? 'top' : 'left';
+    assert.equal(await replay.locator('.instruction').textContent(),
+      `${direction} cut, ${format(cut.offsetMm)} mm from the ${edge} edge.`);
+    assert.ok((await replay.locator('.replay-source').first().textContent()).includes(size(cut.source)));
+    await next.click();
+    assert.deepEqual(await replay.locator('.result-pieces li span').allTextContents(),
+      [cut.near, cut.far].filter(Boolean).map(part => `${size(part)} mm`));
+  }
+  await verifyTable(replay.getByRole('table', { name: 'Finished panels' }), demoParts);
+  assert.ok(await next.isDisabled());
+  await improvedOption.press('ArrowLeft');
+  assert.ok(await basicOption.isChecked());
+  await replay.getByText(`Cut 1 of ${demoBasic.cuts.length}`, { exact: true }).waitFor();
+  assert.equal(await page.locator('.sheet-card').count(), 2);
+  await capture(comparison, 'planner-comparison');
+  await basicOption.press('ArrowRight');
+  await replay.getByText(`Cut 1 of ${demoImproved.cuts.length}`, { exact: true }).waitFor();
+  await next.click();
+  await width.fill('430');
+  await comparison.getByText('Same sheet count', { exact: true }).waitFor();
+  assert.equal(await replay.count(), 0);
+  assert.equal(await page.locator('.sheet-card').count(), 2);
+  await verifyTable(page.getByRole('table', { name: 'Bookshelf parts' }),
+    generateBookshelfParts({ ...plannerDemo.dimensions, widthMm: 430 }));
+  await page.getByRole('button', { name: 'Start cut replay' }).click();
+  await replay.getByText('Cut 1 of 9', { exact: true }).waitFor();
+  console.log('Planner demo: Load demo restored settings, both counts and timings appeared, radio switching reset replay, and all eight Improved cuts produced the six requested panels.');
 
   const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, deviceScaleFactor: 1, hasTouch: true, reducedMotion: 'reduce' });
   monitor(mobile);

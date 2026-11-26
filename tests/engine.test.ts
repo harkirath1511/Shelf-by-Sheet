@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { generateBookshelfParts, planCuts, replayCutTree } from '../src/engine.ts';
-import type { CutPlan, Part, Rectangle } from '../src/engine.ts';
+import { generateBookshelfParts, improveCutPlan, planCuts } from '../src/engine.ts';
+import type { Part } from '../src/engine.ts';
+import { plannerDemo } from '../src/planner-demo.ts';
+import { assertReplay } from './support/replay.ts';
 
 const demo = { heightMm: 900, widthMm: 600, depthMm: 300, thicknessMm: 18, interiorShelves: 2 };
 const stock = { widthMm: 1220, heightMm: 1220 };
@@ -10,79 +12,6 @@ const expectedNames = [
   ['side-left', 'Left side'], ['side-right', 'Right side'], ['top', 'Top'],
   ['bottom', 'Bottom'], ['shelf-1', 'Shelf 1'], ['shelf-2', 'Shelf 2'],
 ];
-
-function area(rectangle: Rectangle): number {
-  return rectangle.widthMm * rectangle.heightMm;
-}
-
-// Replay the emitted operations independently of the engine's splitter and
-// reject cuts of stale rectangles, gaps other than kerf, and unexpected leaves.
-function assertReplay(plan: CutPlan, requested: readonly Part[]): void {
-  const finished: Part[] = [];
-  assert.equal(plan.sheetCount, plan.sheets.length);
-  assert.deepEqual(plan.cuts, plan.sheets.flatMap((sheet) => sheet.cuts));
-
-  for (const sheet of plan.sheets) {
-    assert.deepEqual(replayCutTree(sheet.tree, plan.stock, plan.kerfMm, sheet.id), {
-      parts: sheet.parts, cuts: sheet.cuts, offcuts: sheet.offcuts,
-    });
-    const rootId = sheet.cuts[0]?.source.id ?? sheet.parts[0]?.rectangle.id;
-    assert.ok(rootId);
-    const root = { id: rootId, xMm: 0, yMm: 0, ...plan.stock };
-    const live = new Map([[rootId, root]]);
-    const usedIds = new Set([rootId]);
-    let bladeArea = 0;
-    for (const { sheetId, source, direction, offsetMm, kerfMm, near, far } of sheet.cuts) {
-      assert.equal(sheetId, sheet.id);
-      assert.equal(kerfMm, plan.kerfMm);
-      assert.ok(live.has(source.id), `cut source ${source.id} must still exist`);
-      assert.deepEqual(source, live.get(source.id));
-      assert.ok(offsetMm > 0);
-      live.delete(source.id);
-
-      const [along, across, origin] = direction === 'vertical'
-        ? ['widthMm', 'heightMm', 'xMm'] as const
-        : ['heightMm', 'widthMm', 'yMm'] as const;
-      const farSize = source[along] - offsetMm - kerfMm;
-      assert.ok(farSize >= 0);
-      assert.deepEqual(near, { ...source, id: near.id, [along]: offsetMm });
-      assert.equal(near[across], source[across]);
-      if (farSize === 0) {
-        assert.equal(far, null);
-      } else {
-        assert.ok(far);
-        assert.deepEqual(far, {
-          ...source, id: far.id, [along]: farSize, [origin]: source[origin] + offsetMm + kerfMm,
-        });
-      }
-      const removedArea = kerfMm * source[across];
-      assert.equal(area(source), area(near) + (far ? area(far) : 0) + removedArea);
-      bladeArea += removedArea;
-      for (const region of far ? [near, far] : [near]) {
-        assert.ok(!usedIds.has(region.id), 'every result rectangle has a fresh identity');
-        usedIds.add(region.id);
-        live.set(region.id, region);
-      }
-    }
-
-    const leaves = [...sheet.parts.map(({ rectangle }) => rectangle), ...sheet.offcuts];
-    assert.equal(live.size, leaves.length);
-    assert.equal(area(root), leaves.reduce((sum, leaf) => sum + area(leaf), bladeArea));
-    for (const leaf of leaves) {
-      assert.deepEqual(live.get(leaf.id), leaf);
-      assert.ok(live.delete(leaf.id));
-      assert.ok(leaf.xMm >= 0 && leaf.xMm + leaf.widthMm <= root.widthMm);
-      assert.ok(leaf.yMm >= 0 && leaf.yMm + leaf.heightMm <= root.heightMm);
-    }
-    for (const { part, rectangle } of sheet.parts) {
-      assert.equal(rectangle.widthMm, part.widthMm);
-      assert.equal(rectangle.heightMm, part.heightMm);
-      finished.push(part);
-    }
-  }
-  const byId = (a: Part, b: Part) => a.id.localeCompare(b.id);
-  assert.deepEqual(finished.sort(byId), [...requested].sort(byId));
-}
 
 for (const [widthMm, horizontalWidth, expectedSheets] of [[600, 564, 1], [700, 664, 2]]) {
   test(`${widthMm} mm bookshelf replays all six parts on ${expectedSheets} sheet(s)`, () => {
@@ -155,4 +84,47 @@ test('planner reuses an earlier sheet even after opening a second sheet', () => 
   assert.equal(plan.sheetCount, 2);
   assert.deepEqual(plan.sheets.map((sheet) => sheet.parts.map(({ part }) => part.id)), [['a', 'c'], ['b']]);
   assertReplay(plan, parts);
+});
+
+test('Improved saves a sheet on the bookshelf demo without changing the Basic plan', () => {
+  const { dimensions, stock, kerfMm } = plannerDemo;
+  const parts = generateBookshelfParts(dimensions);
+  const basic = planCuts(parts, stock, kerfMm);
+  const baseline = structuredClone(basic);
+  assert.equal(basic.sheetCount, 2);
+
+  const improved = improveCutPlan(basic);
+  assert.equal(improved.sheetCount, 1);
+  assert.deepEqual(improved, improveCutPlan(planCuts(parts, stock, kerfMm)));
+  assert.deepEqual(basic, baseline);
+  assert.deepEqual(improved.stock, stock);
+  assert.equal(improved.kerfMm, kerfMm);
+  assertReplay(basic, parts);
+  assertReplay(improved, parts);
+});
+
+test('Improved returns the actual Basic plan when the search cannot save a sheet', () => {
+  const parts = generateBookshelfParts({ ...demo, widthMm: 700 });
+  const twoSheets = planCuts(parts, stock, kerfMm);
+  assert.equal(twoSheets.sheetCount, 2);
+  assert.equal(improveCutPlan(twoSheets), twoSheets);
+  const empty = planCuts([], stock, kerfMm);
+  assert.equal(improveCutPlan(empty), empty);
+  const oneSheet = planCuts(generateBookshelfParts(demo), stock, kerfMm);
+  assert.equal(improveCutPlan(oneSheet), oneSheet);
+});
+
+test('Improved never increases the sheet count and replay preserves fixed panel orientation', () => {
+  for (const kerf of [0, 3]) {
+    for (const widthMm of [400, 475, 600, 700]) {
+      for (const interiorShelves of [0, 2, 5]) {
+        const parts = generateBookshelfParts({ ...demo, widthMm, interiorShelves });
+        const basic = planCuts(parts, { widthMm: 1220, heightMm: 610 }, kerf);
+        const improved = improveCutPlan(basic);
+        assert.ok(improved.sheetCount <= basic.sheetCount);
+        assert.equal(improved.kerfMm, kerf);
+        assertReplay(improved, parts);
+      }
+    }
+  }
 });

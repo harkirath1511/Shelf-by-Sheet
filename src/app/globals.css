@@ -118,6 +118,20 @@ svg { display: block }
 .plywood-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap }
 .plan-summary,.muted,.sheet-caption span,.replay-source { color: var(--muted); font-size: 13px }
 .plan-summary { margin-top: 5px }
+.plan-actions { display: flex; flex-wrap: wrap; gap: 8px }
+.planner-comparison { min-inline-size: 0; margin: 16px 0 0; padding: 10px 12px 12px; border: 1px solid var(--rule); border-radius: 10px }
+.planner-comparison legend { padding-inline: 6px; color: var(--muted); font-size: 13px }
+.planner-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px }
+.planner-option { display: grid; grid-template-columns: auto 1fr; align-content: start; align-items: center; gap: 5px 8px; border: 1px solid var(--rule); border-radius: 6px; padding: 9px 10px; cursor: pointer; background: var(--surface); font-size: 14px; font-weight: 650 }
+.planner-option:has(input:checked) { border-color: var(--accent); background: #293123; }
+.planner-option input { margin: 0; accent-color: var(--accent); }
+.planner-option small { grid-column: 1 / -1; color: var(--muted); font: 11px/1.45 var(--mono); }
+@supports not (accent-color: auto) {
+  .planner-option input { appearance: none; width: 13px; height: 13px; border: 1px solid var(--muted); border-radius: 50%; }
+  .planner-option input:checked { border-color: var(--accent); background: radial-gradient(circle, var(--accent) 36%, transparent 45%); }
+}
+.comparison-result { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 9px; color: var(--muted); font-size: 12px }
+.comparison-result strong { color: var(--accent); font-weight: 650 }
 .button { min-height: 39px; display: inline-flex; align-items: center; gap: 7px; padding: 8px 13px; font-size: 13px; font-weight: 650; background: var(--accent); border: 1px solid transparent; border-radius: 6px; color: #1f2715 }
 .button .icon { width: 15px }
 .button-quiet { background: #313631; border-color: #51574e; color: var(--ink) }

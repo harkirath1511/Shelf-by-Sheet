@@ -155,38 +155,43 @@ function splitBounds(source: Bounds, direction: CutDirection, offsetMm: number, 
   };
 }
 
-function placeInRectangle(bounds: Bounds, part: Part, kerfMm: number): CutTree | undefined {
-  // Paper §4.3.1 uses orthogonal corner splits. The greedy planner always
-  // forms a row first when a horizontal cut is needed.
-  const row = equalMm(bounds.heightMm, part.heightMm)
-    ? null
-    : splitBounds(bounds, 'horizontal', part.heightMm, kerfMm);
-  if (row === undefined) return undefined;
-  const rowBounds = row?.near ?? bounds;
-  const column = equalMm(rowBounds.widthMm, part.widthMm)
-    ? null
-    : splitBounds(rowBounds, 'vertical', part.widthMm, kerfMm);
-  if (column === undefined) return undefined;
+function placeInRectangle(
+  bounds: Bounds, part: Part, kerfMm: number, firstCut: CutDirection,
+): CutTree | undefined {
+  // Paper §4.3.1. Both split orders cut from the same corner. Basic
+  // always starts horizontally. Neither order rotates the part.
+  const firstSize = firstCut === 'horizontal' ? part.heightMm : part.widthMm;
+  const secondCut = firstCut === 'horizontal' ? 'vertical' : 'horizontal';
+  const secondSize = secondCut === 'horizontal' ? part.heightMm : part.widthMm;
+  const firstExtent = firstCut === 'horizontal' ? bounds.heightMm : bounds.widthMm;
+  const first = equalMm(firstExtent, firstSize) ? null : splitBounds(bounds, firstCut, firstSize, kerfMm);
+  if (first === undefined) return undefined;
+  const rest = first?.near ?? bounds;
+  const secondExtent = secondCut === 'horizontal' ? rest.heightMm : rest.widthMm;
+  const second = equalMm(secondExtent, secondSize) ? null : splitBounds(rest, secondCut, secondSize, kerfMm);
+  if (second === undefined) return undefined;
 
   let tree: CutTree = { type: 'part', part };
-  if (column) {
-    tree = { type: 'cut', direction: 'vertical', offsetMm: part.widthMm, near: tree, far: column.far && { type: 'offcut' } };
+  if (second) {
+    tree = { type: 'cut', direction: secondCut, offsetMm: secondSize, near: tree, far: second.far && { type: 'offcut' } };
   }
-  if (row) {
-    tree = { type: 'cut', direction: 'horizontal', offsetMm: part.heightMm, near: tree, far: row.far && { type: 'offcut' } };
+  if (first) {
+    tree = { type: 'cut', direction: firstCut, offsetMm: firstSize, near: tree, far: first.far && { type: 'offcut' } };
   }
   return tree;
 }
 
-function placeInTree(tree: CutTree, bounds: Bounds, part: Part, kerfMm: number): CutTree | undefined {
+function placeInTree(
+  tree: CutTree, bounds: Bounds, part: Part, kerfMm: number, firstCut: CutDirection = 'horizontal',
+): CutTree | undefined {
   if (tree.type === 'part') return undefined;
-  if (tree.type === 'offcut') return placeInRectangle(bounds, part, kerfMm);
+  if (tree.type === 'offcut') return placeInRectangle(bounds, part, kerfMm, firstCut);
 
   const { near, far } = splitBounds(bounds, tree.direction, tree.offsetMm, kerfMm)!;
-  const nearPlacement = placeInTree(tree.near, near, part, kerfMm);
+  const nearPlacement = placeInTree(tree.near, near, part, kerfMm, firstCut);
   if (nearPlacement) return { ...tree, near: nearPlacement };
   if (tree.far && far) {
-    const farPlacement = placeInTree(tree.far, far, part, kerfMm);
+    const farPlacement = placeInTree(tree.far, far, part, kerfMm, firstCut);
     if (farPlacement) return { ...tree, far: farPlacement };
   }
   return undefined;
@@ -256,16 +261,141 @@ export function planCuts(parts: readonly Part[], stock: Dimensions, kerfMm: numb
     }
     if (placed) continue;
 
-    const tree = placeInRectangle(bounds, part, kerfMm);
+    const tree = placeInRectangle(bounds, part, kerfMm, 'horizontal');
     if (!tree) {
       throw new RangeError(`Part "${part.label}" (${part.widthMm} × ${part.heightMm} mm) cannot fit on an empty ${stock.widthMm} × ${stock.heightMm} mm sheet with fixed orientation and ${kerfMm} mm kerf.`);
     }
     trees.push(tree);
   }
 
+  return replayPlan(trees, stock, kerfMm);
+}
+
+function replayPlan(trees: readonly CutTree[], stock: Dimensions, kerfMm: number): CutPlan {
   const sheets = trees.map((tree, index) => {
     const id = `sheet-${index + 1}`;
     return { id, tree, ...replayCutTree(tree, stock, kerfMm, id) };
   });
   return { stock: { ...stock }, kerfMm, sheetCount: sheets.length, sheets, cuts: sheets.flatMap((sheet) => sheet.cuts) };
+}
+
+type CutNode = Extract<CutTree, { type: 'cut' }>;
+
+// [ASSUMPTION] Shelf by Sheet uses a fixed xorshift32 seed and an attempt
+// budget instead of the paper's time limit, so results are repeatable.
+export const improvedSearchSettings = Object.freeze({ seed: 0x6d2b79f5, attempts: 48 });
+
+function cutNodes(tree: CutTree): CutNode[] {
+  const cuts: CutNode[] = [];
+  function visit(node: CutTree) {
+    if (node.type !== 'cut') return;
+    cuts.push(node);
+    visit(node.near);
+    if (node.far) visit(node.far);
+  }
+  visit(tree);
+  return cuts;
+}
+
+function collectParts(node: CutTree, parts: Part[]): void {
+  if (node.type === 'part') parts.push(node.part);
+  if (node.type === 'cut') {
+    collectParts(node.near, parts);
+    if (node.far) collectParts(node.far, parts);
+  }
+}
+
+function removeSubtree(tree: CutTree, target: CutNode, displaced: Part[]): CutTree {
+  if (tree === target) {
+    collectParts(tree, displaced);
+    return { type: 'offcut' };
+  }
+  if (tree.type !== 'cut') return tree;
+  const near = removeSubtree(tree.near, target, displaced);
+  const far = tree.far && removeSubtree(tree.far, target, displaced);
+  return near === tree.near && far === tree.far ? tree : { ...tree, near, far };
+}
+
+function matchInventory(plan: CutPlan, requested: readonly Part[]): boolean {
+  const remaining = new Map(requested.map(part => [part.id, part]));
+  for (const sheet of plan.sheets) {
+    for (const { part } of sheet.parts) {
+      const original = remaining.get(part.id);
+      if (!original || part.label !== original.label || part.widthMm !== original.widthMm
+        || part.heightMm !== original.heightMm) return false;
+      remaining.delete(part.id);
+    }
+  }
+  return remaining.size === 0;
+}
+
+/** Searches for a strictly smaller, replayable plan starting from the result of planCuts. */
+export function improveCutPlan(basic: CutPlan): CutPlan {
+  const { stock, kerfMm } = basic;
+  const requested = basic.sheets.flatMap(sheet => sheet.parts.map(({ part }) => part));
+  const bounds = stockBounds(stock);
+  let seed = improvedSearchSettings.seed;
+  function pick(length: number) {
+    seed ^= seed << 13;
+    seed ^= seed >>> 17;
+    seed ^= seed << 5;
+    return Math.floor((seed >>> 0) / 0x100000000 * length);
+  }
+
+  // Paper §§4.1–4.2. Drop the least-used sheet to force a lower sheet
+  // count. Normalize area by stock area so the ranking cannot overflow.
+  const usage = (sheet: PlannedSheet) => sheet.parts.reduce((sum, { part }) =>
+    sum + (part.widthMm / stock.widthMm) * (part.heightMm / stock.heightMm), 0);
+  let attemptsLeft = improvedSearchSettings.attempts;
+  let best = basic;
+  while (attemptsLeft > 0 && best.sheetCount > 1) {
+    const target = best.sheets.reduce((lightest, sheet) => usage(sheet) < usage(lightest) ? sheet : lightest);
+    const remaining = best.sheets.filter(sheet => sheet !== target)
+      .map(({ tree }) => ({ tree, cuts: cutNodes(tree) }));
+    for (let round = 0; attemptsLeft > 0; round++) {
+      attemptsLeft--;
+      const displaced = target.parts.map(({ part }) => part);
+      const trees = remaining.map(({ tree }) => tree);
+      if (round > 0) {
+        // Paper §4.2, Fig. 5. Collapse one cut subtree to its original
+        // rectangle. Every fourth retry clears a retained sheet's root.
+        const sheetIndex = pick(remaining.length);
+        const cuts = remaining[sheetIndex].cuts;
+        const ruinIndex = round % 4 === 0 ? 0 : 1 + pick(Math.max(0, cuts.length - 1));
+        if (cuts[ruinIndex]) {
+          trees[sheetIndex] = removeSubtree(trees[sheetIndex], cuts[ruinIndex], displaced);
+        }
+        for (let i = displaced.length - 1; i > 0; i--) {
+          const j = pick(i + 1);
+          [displaced[i], displaced[j]] = [displaced[j], displaced[i]];
+        }
+      }
+      // Paper §4.3.1. Try a seeded part order and either first-cut
+      // direction. Recreate only uses rectangles on the retained sheets.
+      const direction = round === 0 || round % 2 === 0 ? 'horizontal' : 'vertical';
+      const complete = displaced.every(part => {
+        for (const [index, tree] of trees.entries()) {
+          const updated = placeInTree(tree, bounds, part, kerfMm, direction);
+          if (!updated) continue;
+          trees[index] = updated;
+          return true;
+        }
+        return false;
+      });
+      if (!complete) continue;
+
+      // Replay checks every split and the fixed orientation of every
+      // leaf. Require exactly the original inventory before acceptance.
+      try {
+        const candidate = replayPlan(trees.filter(tree => tree.type !== 'offcut'), stock, kerfMm);
+        if (candidate.sheetCount < best.sheetCount && matchInventory(candidate, requested)) {
+          best = candidate;
+          break;
+        }
+      } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+      }
+    }
+  }
+  return best;
 }
